@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const VERSION = '1.5.0';
+  const VERSION = '1.5.1';
   const KEY = 'taxstatements.v1';
   const P = window.StatementParser;
   const CATS = P.CATS;
@@ -144,17 +144,25 @@
         if (!list.length) { msgs.push(`⚠️ ${f.name}: no transactions found.`); continue; }
         const fileId = 'f' + Date.now().toString(36) + i;
         const seen = {};
+        const dupIds = [];
         let fa = 0;
         for (const t of list) {
           const base = hash(`${t.date}|${t.amount.toFixed(2)}|${t.desc.toLowerCase().replace(/[^a-z0-9]/g, '')}`);
           seen[base] = (seen[base] || 0) + 1;
           const id = base + '.' + seen[base];
           const ex = store.txns[id];
-          if (ex) { if (!ex.sources.includes(fileId)) ex.sources.push(fileId); dupes++; }
+          if (ex) { if (!ex.sources.includes(fileId)) ex.sources.push(fileId); dupIds.push(id); dupes++; }
           else { store.txns[id] = Object.assign({}, t, { sources: [fileId] }); added++; fa++; }
         }
         const dates = list.map((t) => t.date).sort();
         importedDates.push(...dates);
+        if (!fa) {
+          // Every transaction was already imported (same file added again): don't list it twice.
+          dupIds.forEach((id) => { const t = store.txns[id]; t.sources = t.sources.filter((x) => x !== fileId); });
+          dupes -= dupIds.length;
+          msgs.push(`ℹ️ ${f.name}: already imported, nothing new added.`);
+          continue;
+        }
         store.files.push({ id: fileId, name: f.name, addedAt: Date.now(), count: list.length, from: dates[0], to: dates[dates.length - 1] });
         msgs.push(`✓ ${f.name}: ${list.length} transactions`);
       } catch (e) {

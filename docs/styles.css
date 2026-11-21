@@ -100,6 +100,9 @@ main { max-width: 640px; margin: 0 auto; padding: 12px 16px 24px; }
 .tile-n { font-size: 12px; color: var(--muted); }
 .tile.in .tile-v { color: var(--in); }
 .tile.out .tile-v { color: var(--out); }
+.tile.wide { grid-column: 1 / -1; }
+.tile.int .tile-v { color: var(--accent); }
+.mtable td.int { color: var(--accent); font-weight: 600; }
 .card.net { display: flex; justify-content: space-between; padding: 12px 16px; margin-top: 10px; font-variant-numeric: tabular-nums; }
 .interest-hero { padding: 14px 16px; cursor: pointer; }
 .ih-status { font-weight: 700; font-size: 17px; }
@@ -153,7 +156,7 @@ main { max-width: 640px; margin: 0 auto; padding: 12px 16px 24px; }
 
 .tabbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 6;
-  display: grid; grid-template-columns: repeat(4, 1fr);
+  display: grid; grid-template-columns: repeat(5, 1fr);
   background: color-mix(in srgb, var(--card) 92%, transparent);
   -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
   border-top: 1px solid var(--line);

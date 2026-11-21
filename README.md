@@ -7,6 +7,7 @@ Add your 12 monthly bank statements and the app shows you, for the tax year:
 - **Interest paid to you**: whether the bank paid you interest (yes or no), the total, and the months it was paid
 - **Interest charged**: interest you paid the bank (overdraft, loan)
 - **Interest moved out**: interest you transferred to another account, so it isn't counted as spending
+- **Savings tab (Lloyds Instant Savings)**: upload the account's .csv export to see Money in, Money out and **Interest (Gross)** paid to you, per month for the tax year. It is kept separate from the current account, and Interest (Gross) is not included in Money in.
 - **F/Flow Platform SE**: two extra columns in the monthly table. The first is money received from F/Flow Platform SE that month. The second is **20%** of that amount. Any money-in line whose description contains "F/Flow" counts; capitals, spaces and punctuation are ignored. Lloyds shortens descriptions, so the full name may show as, for example, "F/FLOW TOPSOURCE W". You can change the match text in Settings.
 
 Interest is kept separate. It is **not** counted in "Money received" or "Money spent".
@@ -91,5 +92,6 @@ git-ignored, so statements are never committed. Then run:
 node tests/check-statements.js path/to/pdfjs-dist
 ```
 
-For each statement it compares the parsed money in and money out with the totals the bank prints on page 1. It also
+For each PDF it compares the parsed money in and money out with the totals the bank prints on page 1. For each CSV
+(for example Instant Savings) it checks that every balance equals the previous balance plus the amount. It also
 checks that no transaction is left uncertain. Run it before every change to the parser.

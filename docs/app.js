@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const VERSION = '1.4.1';
+  const VERSION = '1.5.0';
   const KEY = 'taxstatements.v1';
   const P = window.StatementParser;
   const CATS = P.CATS;
@@ -12,7 +12,8 @@
   // ---------------- State ----------------
   // Default: calendar tax year (1 January – 31 December) and pounds sterling.
   const defaults = { tyMonth: 0, tyDay: 1, dateOrder: 'auto', currency: '£', ty: null, v: 2, flowMatch: 'F/Flow' };
-  let state = { settings: Object.assign({}, defaults), files: [], txns: {} };
+  // `savings` is a separate store for the Instant Savings account, so it never mixes with the current account.
+  let state = { settings: Object.assign({}, defaults), files: [], txns: {}, savings: { files: [], txns: {} } };
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
@@ -24,7 +25,8 @@
         if (!old.currency) old.currency = '£';
         old.v = 2;
       }
-      state = { settings: Object.assign({}, defaults, old), files: s.files || [], txns: s.txns || {} };
+      const sv = s.savings || {};
+      state = { settings: Object.assign({}, defaults, old), files: s.files || [], txns: s.txns || {}, savings: { files: sv.files || [], txns: sv.txns || {} } };
     }
   } catch (e) { /* storage unavailable: run in-memory */ }
 
@@ -62,7 +64,7 @@
     if (S().ty) return S().ty;
     // year with most transactions, else the last completed tax year
     const counts = {};
-    Object.values(state.txns).forEach((t) => { const y = tyStartYearOf(t.date); counts[y] = (counts[y] || 0) + 1; });
+    Object.values(state.txns).concat(Object.values(state.savings.txns)).forEach((t) => { const y = tyStartYearOf(t.date); counts[y] = (counts[y] || 0) + 1; });
     const best = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
     if (best) return +best;
     const today = new Date();
@@ -92,9 +94,9 @@
     return !!m && catOf(t) === 'in' && norm(t.desc).includes(m);
   };
 
-  function txnsInTY(sy) {
+  function txnsInTY(sy, store) {
     const b = tyBounds(sy);
-    return Object.entries(state.txns)
+    return Object.entries((store || state).txns)
       .filter(([, t]) => t.date >= b.start && t.date < b.end)
       .map(([id, t]) => Object.assign({ id }, t))
       .sort((a, b2) => (a.date < b2.date ? -1 : a.date > b2.date ? 1 : 0));
@@ -119,12 +121,15 @@
     return (h >>> 0).toString(36);
   }
 
-  async function importFiles(fileList) {
+  // store: `state` (current account) or `state.savings`; progId: where to show progress.
+  async function importFiles(fileList, store, progId) {
+    store = store || state;
     const files = Array.from(fileList || []);
     if (!files.length) return;
-    const prog = $('progress');
+    const prog = $(progId || 'progress');
     prog.classList.remove('hidden');
     const msgs = [];
+    const importedDates = [];
     let added = 0, dupes = 0;
     for (let i = 0; i < files.length; i++) {
       const f = files[i];
@@ -144,20 +149,26 @@
           const base = hash(`${t.date}|${t.amount.toFixed(2)}|${t.desc.toLowerCase().replace(/[^a-z0-9]/g, '')}`);
           seen[base] = (seen[base] || 0) + 1;
           const id = base + '.' + seen[base];
-          const ex = state.txns[id];
+          const ex = store.txns[id];
           if (ex) { if (!ex.sources.includes(fileId)) ex.sources.push(fileId); dupes++; }
-          else { state.txns[id] = Object.assign({}, t, { sources: [fileId] }); added++; fa++; }
+          else { store.txns[id] = Object.assign({}, t, { sources: [fileId] }); added++; fa++; }
         }
         const dates = list.map((t) => t.date).sort();
-        state.files.push({ id: fileId, name: f.name, addedAt: Date.now(), count: list.length, from: dates[0], to: dates[dates.length - 1] });
+        importedDates.push(...dates);
+        store.files.push({ id: fileId, name: f.name, addedAt: Date.now(), count: list.length, from: dates[0], to: dates[dates.length - 1] });
         msgs.push(`✓ ${f.name}: ${list.length} transactions`);
       } catch (e) {
         console.error(e);
         msgs.push(`⚠️ ${f.name}: ${e && e.message ? e.message : 'could not be read.'}`);
       }
     }
-    // On first import, jump to the tax year that has the most data
+    // On first import, jump to the tax year that has the most data. If nothing just imported
+    // falls in the tax year on screen, jump to the newest tax year in the imported files.
     S().ty = S().ty || currentTY();
+    if (importedDates.length) {
+      const b = tyBounds(S().ty);
+      if (!importedDates.some((d) => d >= b.start && d < b.end)) S().ty = tyStartYearOf(importedDates.sort()[importedDates.length - 1]);
+    }
     save();
     prog.innerHTML = msgs.map(esc).join('<br>') + (dupes ? `<br><span class="muted">${dupes} duplicate transaction(s) from overlapping statements were skipped.</span>` : '');
     renderAll();
@@ -177,12 +188,13 @@
     return pdfPromise;
   }
 
-  function removeFile(fileId) {
-    for (const [id, t] of Object.entries(state.txns)) {
+  function removeFile(fileId, store) {
+    store = store || state;
+    for (const [id, t] of Object.entries(store.txns)) {
       t.sources = t.sources.filter((s) => s !== fileId);
-      if (!t.sources.length) delete state.txns[id];
+      if (!t.sources.length) delete store.txns[id];
     }
-    state.files = state.files.filter((f) => f.id !== fileId);
+    store.files = store.files.filter((f) => f.id !== fileId);
     save(); renderAll();
   }
 
@@ -295,6 +307,60 @@
     }).join('');
   }
 
+  // ---------------- Savings (Lloyds Instant Savings CSV) ----------------
+  // Money in / Money out exclude interest; Interest (Gross) = interest credited by the bank.
+  function savingsMonth(list) {
+    const r = { in: 0, out: 0, interest: 0, nInt: 0 };
+    for (const t of list) {
+      const c = catOf(t);
+      if (c === 'excluded') continue;
+      if (c === 'interestEarned') { r.interest += Math.abs(t.amount); r.nInt++; }
+      else if (t.amount > 0) r.in += t.amount;
+      else r.out += -t.amount;
+    }
+    return r;
+  }
+  function savingsRows(sy) {
+    const list = txnsInTY(sy, state.savings);
+    const months = [];
+    for (let i = 0; i < 12; i++) {
+      const mi = (S().tyMonth + i) % 12;
+      const y = sy + (S().tyMonth + i >= 12 ? 1 : 0);
+      const k = `${y}-${pad(mi + 1)}`;
+      const mlist = list.filter((x) => x.date.slice(0, 7) === k);
+      months.push(Object.assign({ mi, y, k, n: mlist.length, dates: mlist.filter((x) => catOf(x) === 'interestEarned').map((x) => x.date) }, savingsMonth(mlist)));
+    }
+    return { list, months, total: savingsMonth(list) };
+  }
+  function renderSavings() {
+    const sy = currentTY();
+    const { list, months, total } = savingsRows(sy);
+    $('savIn').textContent = money(total.in);
+    $('savOut').textContent = money(total.out);
+    $('savInt').textContent = money(total.interest);
+    $('savIntN').textContent = total.nInt
+      ? `Paid to you ${total.nInt === 1 ? 'once' : total.nInt + ' times'} this tax year`
+      : (list.length ? 'No interest was paid in this tax year' : 'Add your savings CSV to see interest');
+    $('savRows').innerHTML = months.map((m) => `<tr><td>${MONTH_NAMES[m.mi]} ${String(m.y).slice(2)}</td>`
+      + `<td class="pos">${m.n ? nf.format(m.in) : '–'}</td><td class="neg">${m.n ? nf.format(m.out) : '–'}</td>`
+      + `<td class="int">${m.interest ? nf.format(m.interest) : '–'}</td></tr>`).join('')
+      + `<tr class="total"><td>Total</td><td class="pos">${nf.format(total.in)}</td><td class="neg">${nf.format(total.out)}</td><td class="int">${nf.format(total.interest)}</td></tr>`;
+    const files = state.savings.files.slice().sort((a, b) => (a.from < b.from ? -1 : 1));
+    $('savFiles').innerHTML = files.length ? files.map((f) => `
+      <div class="row">
+        <div><div class="row-t">${esc(f.name)}</div><div class="row-s">${f.count} transactions · ${fmtDate(f.from)} – ${fmtDate(f.to)}</div></div>
+        <button class="x-btn" data-remove="${esc(f.id)}" aria-label="Remove ${esc(f.name)}">Remove</button>
+      </div>`).join('') : '<div class="empty">No savings statements yet.</div>';
+  }
+  function exportSavings() {
+    const sy = currentTY();
+    const { months, total } = savingsRows(sy);
+    const rows = [['Instant Savings', tyLabel(sy), tyRangeText(sy)], [], ['Month', 'Money in', 'Money out', 'Interest (Gross)', 'Interest paid on']];
+    months.forEach((m) => rows.push([`${MONTH_NAMES[m.mi]} ${m.y}`, m.in.toFixed(2), m.out.toFixed(2), m.interest.toFixed(2), m.dates.join(' ')]));
+    rows.push(['Total', total.in.toFixed(2), total.out.toFixed(2), total.interest.toFixed(2), '']);
+    shareCsv(`savings-summary-${sy}.csv`, rows);
+  }
+
   function renderSettings() {
     const key = `${S().tyMonth}-${S().tyDay}`;
     const sel = $('tyPreset');
@@ -314,6 +380,7 @@
     renderStatements();
     renderSummary();
     renderTxns();
+    renderSavings();
     renderSettings();
   }
 
@@ -400,7 +467,7 @@
   ['dragleave', 'drop'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove('drag'); }));
   dz.addEventListener('drop', (e) => importFiles(e.dataTransfer.files));
   document.addEventListener('dragover', (e) => e.preventDefault());
-  document.addEventListener('drop', (e) => { e.preventDefault(); if (e.target.closest && !e.target.closest('#dropzone')) importFiles(e.dataTransfer.files); });
+  document.addEventListener('drop', (e) => { e.preventDefault(); if (view === 'statements' && e.target.closest && !e.target.closest('#dropzone')) importFiles(e.dataTransfer.files); });
 
   $('tabbar').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) show(b.dataset.view); });
   $('tyPrev').addEventListener('click', () => { S().ty = currentTY() - 1; save(); renderAll(); });
@@ -430,6 +497,16 @@
     save(); closeSheet(); renderAll();
   });
   $('exportSummary').addEventListener('click', exportSummary);
+  $('savExport').addEventListener('click', exportSavings);
+  $('savFileInput').addEventListener('change', (e) => { importFiles(e.target.files, state.savings, 'savProgress').finally(() => { e.target.value = ''; }); });
+  const sdz = $('savDropzone');
+  ['dragenter', 'dragover'].forEach((ev) => sdz.addEventListener(ev, (e) => { e.preventDefault(); e.stopPropagation(); sdz.classList.add('drag'); }));
+  ['dragleave', 'drop'].forEach((ev) => sdz.addEventListener(ev, (e) => { e.preventDefault(); e.stopPropagation(); sdz.classList.remove('drag'); }));
+  sdz.addEventListener('drop', (e) => importFiles(e.dataTransfer.files, state.savings, 'savProgress'));
+  $('savFiles').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-remove]');
+    if (b && confirm('Remove this savings statement and its transactions?')) removeFile(b.dataset.remove, state.savings);
+  });
   $('exportTxns').addEventListener('click', exportTxns);
 
   $('tyPreset').addEventListener('change', (e) => {
@@ -448,8 +525,8 @@
   $('flowMatch').addEventListener('input', (e) => { S().flowMatch = e.target.value; save(); renderSummary(); renderTxns(); });
   $('currency').addEventListener('input', (e) => { S().currency = e.target.value.trim(); save(); renderSummary(); renderTxns(); });
   $('clearAll').addEventListener('click', () => {
-    if (!confirm('Delete all imported statements and transactions from this iPhone?')) return;
-    state.files = []; state.txns = {}; S().ty = null; save(); $('progress').classList.add('hidden'); renderAll(); toast('All data deleted.');
+    if (!confirm('Delete all imported statements and transactions (current and savings) from this iPhone?')) return;
+    state.files = []; state.txns = {}; state.savings = { files: [], txns: {} }; S().ty = null; save(); $('progress').classList.add('hidden'); $('savProgress').classList.add('hidden'); renderAll(); toast('All data deleted.');
   });
 
   renderAll();

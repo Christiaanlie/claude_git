@@ -92,6 +92,39 @@
       <div id="txnList"></div>
     </section>
 
+    <!-- Savings -->
+    <section class="view hidden" id="view-savings">
+      <label class="dropzone" id="savDropzone">
+        <input type="file" id="savFileInput" multiple accept=".csv,.ofx,.qfx,.qif,.pdf,.txt,text/csv,text/plain,application/pdf">
+        <div class="dz-icon">⬇︎</div>
+        <div class="dz-title">Add Instant Savings CSV</div>
+        <div class="dz-sub">Tap to choose your Lloyds Instant Savings .csv file(s).<br>Kept separate from your current account.</div>
+      </label>
+      <div class="progress hidden" id="savProgress"></div>
+
+      <div class="tiles">
+        <div class="tile in"><div class="tile-k">Money in</div><div class="tile-v" id="savIn">0</div></div>
+        <div class="tile out"><div class="tile-k">Money out</div><div class="tile-v" id="savOut">0</div></div>
+        <div class="tile int wide"><div class="tile-k">Interest (Gross) paid to you</div><div class="tile-v" id="savInt">0</div><div class="tile-n" id="savIntN"></div></div>
+      </div>
+      <p class="interest-note">Interest (Gross) is shown on its own and is not included in Money in.</p>
+
+      <h2 class="section-h">By month</h2>
+      <div class="card table-wrap">
+        <table class="mtable">
+          <thead><tr><th>Month</th><th>Money in</th><th>Money out</th><th>Interest (Gross)</th></tr></thead>
+          <tbody id="savRows"></tbody>
+        </table>
+      </div>
+
+      <h2 class="section-h">Imported savings files</h2>
+      <div class="card list" id="savFiles"></div>
+
+      <div class="actions">
+        <button class="btn" id="savExport">Export savings summary (CSV)</button>
+      </div>
+    </section>
+
     <!-- Settings -->
     <section class="view hidden" id="view-settings">
       <h2 class="section-h">Tax year</h2>
@@ -159,6 +192,7 @@
     <button data-view="statements" class="active"><span class="ti">📄</span><span>Statements</span></button>
     <button data-view="summary"><span class="ti">📊</span><span>Summary</span></button>
     <button data-view="txns"><span class="ti">☰</span><span>Transactions</span></button>
+    <button data-view="savings"><span class="ti">🏦</span><span>Savings</span></button>
     <button data-view="settings"><span class="ti">⚙︎</span><span>Settings</span></button>
   </nav>
 

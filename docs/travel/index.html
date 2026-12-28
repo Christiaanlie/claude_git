@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Travel Log</title>
+  <meta name="description" content="Record trips out of Guernsey and count the days spent outside Guernsey and the UK.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Travel Log">
+  <meta name="theme-color" content="#f3f5f8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d1420" media="(prefers-color-scheme: dark)">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main>
+    <section id="view-trips">
+      <h1>Travel Log</h1>
+      <div id="notice"></div>
+      <div class="card hero" id="hero"></div>
+      <button class="btn" id="addTrip">Add a trip</button>
+      <div id="tripList"></div>
+    </section>
+
+    <section id="view-totals" hidden>
+      <h1>Totals</h1>
+      <h2>Days out by calendar year</h2>
+      <div class="card"><table>
+        <thead><tr><th>Year</th><th>Earlier years</th><th>In the year</th><th>Total</th></tr></thead>
+        <tbody id="yearRows"></tbody>
+      </table></div>
+      <p class="hint" id="countNote"></p>
+
+      <h2>Application check</h2>
+      <div class="card form">
+        <label class="field"><span>Planned application date</span><input type="date" id="applyOn"></label>
+        <label class="field"><span>Route</span><select id="route">
+          <option value="5">Standard (5 years)</option>
+          <option value="3">Married to a British citizen (3 years)</option>
+        </select></label>
+      </div>
+      <div id="check"></div>
+      <p class="hint">The naturalisation limits look back from the day you apply, not over calendar years. This is a guide only. Confirm the current rules with Guernsey immigration before you apply.</p>
+    </section>
+
+    <section id="view-data" hidden>
+      <h1>Backup</h1>
+      <p>Your trips are stored only on this phone. If you lose the phone or delete the app, a backup file is the only way to get them back.</p>
+      <p class="hint" id="backupStatus"></p>
+      <button class="btn" id="backup">Save a backup file</button>
+      <label class="btn secondary" for="restoreFile">Restore from a backup</label>
+      <input type="file" id="restoreFile" accept=".json,application/json" class="visually-hidden">
+      <h2>For your application</h2>
+      <button class="btn secondary" id="csv">Export absences (spreadsheet)</button>
+      <h2>Counting</h2>
+      <div class="card form">
+        <label class="field"><span>Count travel days too<small>Off matches the Home Office rule: only whole days away count.</small></span><input type="checkbox" id="countTravel"></label>
+      </div>
+      <h2>Put it on your phone</h2>
+      <div class="card text">
+        <p><b>iPhone:</b> open this page in Safari, tap Share, then Add to Home Screen.</p>
+        <p><b>Android:</b> open it in Chrome, tap the ⋮ menu, then Add to Home screen or Install app.</p>
+        <p>Add trips only from the Home Screen icon. On iPhone, Safari and the installed app keep separate data.</p>
+      </div>
+    </section>
+  </main>
+
+  <nav>
+    <button data-view="trips" aria-current="page">Trips</button>
+    <button data-view="totals">Totals</button>
+    <button data-view="data">Backup</button>
+  </nav>
+
+  <dialog id="editor" aria-labelledby="edTitle">
+    <form id="edForm" novalidate>
+      <header>
+        <button type="button" class="link" id="edCancel">Cancel</button>
+        <h2 id="edTitle">New trip</h2>
+        <button type="submit" class="link strong">Save</button>
+      </header>
+      <div class="ed-body">
+        <div id="stops"></div>
+        <button type="button" class="btn secondary" id="addStop">Add another destination</button>
+        <div class="card form">
+          <label class="field"><span>Return to Guernsey<small>Leave empty if you're still away.</small></span><input type="date" id="edEnd"></label>
+          <label class="field"><span>Reason</span><input type="text" id="edNote" placeholder="Holiday, work, family" autocomplete="off"></label>
+        </div>
+        <p class="preview" id="preview" aria-live="polite"></p>
+        <p class="error" id="edError" role="alert"></p>
+        <button type="button" class="btn danger" id="edDelete">Delete trip</button>
+      </div>
+    </form>
+  </dialog>
+  <div id="toast" role="status"></div>
+
+  <script src="calc.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

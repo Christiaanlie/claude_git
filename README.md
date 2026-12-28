@@ -95,3 +95,18 @@ node tests/check-statements.js path/to/pdfjs-dist
 For each PDF it compares the parsed money in and money out with the totals the bank prints on page 1. For each CSV
 (for example Instant Savings) it checks that every balance equals the previous balance plus the amount. It also
 checks that no transaction is left uncertain. Run it before every change to the parser.
+
+# Travel Log (`docs/travel/`)
+
+A second, separate phone app in the same website. It records trips out of Guernsey and counts the days spent outside
+Guernsey and the UK, for a British naturalisation application. Its address is the Tax Statements address plus `travel/`.
+
+- **Stored on the phone only.** Trips are never sent to GitHub. Use **Backup** in the app to save a copy.
+- **What counts:** whole days abroad. The day you leave and the day you come back don't count.
+  *Example:* leave 1 March, return 10 March = 8 days (2nd to 9th).
+- **What doesn't count:** days in Guernsey, the UK, Jersey or the Isle of Man, including UK stops within a longer trip.
+- **Totals:** each calendar year shows its own days, the days from earlier years, and the sum. A trip over New Year is
+  split between the two years.
+
+Test the counting rules with `node --test tests/travel-calc.test.js`. After changing any app file, bump `CACHE` in
+`docs/travel/sw.js`, or installed phones will keep the old version.
